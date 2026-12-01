@@ -69,7 +69,7 @@ The project analyzes a single flat POS transaction CSV (`customer_shopping_data.
 
 ## Data Cleaning
 
-Data profiling in [03_data_quality.sql](script/03_data_quality.sql) confirmed 100% completeness (0 nulls across 994,570 cells), 0 duplicate invoices or customers, and 0 leading/trailing whitespace anomalies. However, empirical unit-price checks revealed that the source `price` column represents the transaction `line_total` (`unit_price * quantity`), `invoice_date` was stored as a `D/M/YYYY` string, and 5,024 high-value transactions exceeded the Tukey IQR upper fence (`2,932.63`).
+Data profiling in [03_data_quality.sql](scripts/03_data_quality.sql) confirmed 100% completeness (0 nulls across 994,570 cells), 0 duplicate invoices or customers, and 0 leading/trailing whitespace anomalies. However, empirical unit-price checks revealed that the source `price` column represents the transaction `line_total` (`unit_price * quantity`), `invoice_date` was stored as a `D/M/YYYY` string, and 5,024 high-value transactions exceeded the Tukey IQR upper fence (`2,932.63`).
 
 | Issue / Audit Check | Scope & Finding | Cleaning Action | Verification Outcome |
 |---|---|---|---|
@@ -78,13 +78,13 @@ Data profiling in [03_data_quality.sql](script/03_data_quality.sql) confirmed 10
 | Whitespace & Domain Bounds | 6 categorical/ID columns + numeric bounds | Applied `TRIM(...)` and SQL `CHECK` constraints (`age 18–100`, `quantity > 0`, `line_total > 0`) | 99,457 / 99,457 rows reconciled |
 | Upper IQR Outliers (`> 2,932.63`) | 5,024 rows (5.05%) in `Shoes` (qty 5) and `Technology` (qty 3–5) | Retained 100% of valid high-ticket revenue and flagged via `is_price_outlier_iqr` | Total revenue preserved at `68,551,365.91` |
 
-1. Isolate raw source ingestion inside `raw_transactions` ([02_load_data.sql](script/02_load_data.sql)) without modifying `customer_shopping_data.csv`.
-2. Execute transactional cleaning into `clean_transactions` ([04_cleaning_transformation.sql](script/04_cleaning_transformation.sql)) with `PRIMARY KEY (invoice_no)` and `UNIQUE (customer_id)`.
+1. Isolate raw source ingestion inside `raw_transactions` ([02_load_data.sql](scripts/02_load_data.sql)) without modifying `customer_shopping_data.csv`.
+2. Execute transactional cleaning into `clean_transactions` ([04_cleaning_transformation.sql](scripts/04_cleaning_transformation.sql)) with `PRIMARY KEY (invoice_no)` and `UNIQUE (customer_id)`.
 3. Reconcile pre- and post-cleaning row counts (`99,457`), total revenue (`68,551,365.91`), and total units (`298,712`) with zero variance.
 
 ## Data Transformation & Preparation
 
-Following validation in `clean_transactions`, [04_cleaning_transformation.sql](script/04_cleaning_transformation.sql) constructs the 26-column analytical table `mart_transactions` and [07_views.sql](script/07_views.sql) defines seven reusable SQL views to standardize KPI definitions across exploratory analysis and the live dashboard.
+Following validation in `clean_transactions`, [04_cleaning_transformation.sql](scripts/04_cleaning_transformation.sql) constructs the 26-column analytical table `mart_transactions` and [07_views.sql](scripts/07_views.sql) defines seven reusable SQL views to standardize KPI definitions across exploratory analysis and the live dashboard.
 
 | Derived Feature | Transformation Logic | Analytical Purpose |
 |---|---|---|
@@ -116,7 +116,7 @@ Because `line_total` is strongly right-skewed (`Mean = 689.26` vs. `Median = 203
 | Kruskal-Wallis Test | `line_total` across `age_group` | $H = 1.90$ | `0.7541` | No significant difference in spend distribution across age groups |
 
 ```sql
--- Numeric correlation verification in DuckDB (script/05_eda.sql)
+-- Numeric correlation verification in DuckDB (scripts/05_eda.sql)
 SELECT
     ROUND(CORR(age, line_total), 5) AS corr_age_line_total,
     ROUND(CORR(age, quantity), 5) AS corr_age_quantity,
@@ -145,7 +145,7 @@ FROM mart_transactions;
 
 ## SQL Queries
 
-Analytical queries are modularized across seven SQL scripts in [script/](script/), progressing from DDL schema creation ([01_schema.sql](script/01_schema.sql)) and CSV ingestion ([02_load_data.sql](script/02_load_data.sql)) to profiling, transformation, EDA, deep window-function analysis ([06_analysis.sql](script/06_analysis.sql)), and view definitions ([07_views.sql](script/07_views.sql)).
+Analytical queries are modularized across seven SQL scripts in [scripts/](scripts/), progressing from DDL schema creation ([01_schema.sql](scripts/01_schema.sql)) and CSV ingestion ([02_load_data.sql](scripts/02_load_data.sql)) to profiling, transformation, EDA, deep window-function analysis ([06_analysis.sql](scripts/06_analysis.sql)), and view definitions ([07_views.sql](scripts/07_views.sql)).
 
 ```sql
 -- Apples-to-apples YTD comparison (Jan 1 - Mar 8 across 2021, 2022, 2023)
@@ -246,7 +246,7 @@ The full-page layout pairs a persistent analytical navigation sidebar and five g
 **Deliverable & Access Links:**
 - **Dashboard Frontend Entry:** [page.tsx](dashboard/sql/src/app/page.tsx) & [DashboardClient.tsx](dashboard/sql/src/components/DashboardClient.tsx)
 - **Parameterized SQL Query Layer:** [dashboardData.ts](dashboard/sql/src/lib/dashboardData.ts) & [route.ts](dashboard/sql/src/app/api/dashboard/route.ts)
-- **Analytical SQL Views:** [07_views.sql](script/07_views.sql)
+- **Analytical SQL Views:** [07_views.sql](scripts/07_views.sql)
 - **Full-Page Dashboard Export:** [dashboard_full-page.png](dashboard/exports/dashboard_full-page.png)
 
 ## Data Visualizations
@@ -382,16 +382,16 @@ Reproducing the SQL pipeline and running the interactive Next.js analytics dashb
 
 1. Rebuild the DuckDB analytical database (`raw_transactions`, `clean_transactions`, `mart_transactions`, `dataset/customer_shopping_cleaned.csv`, and all seven reporting views) from the repository root:
    ```bash
-   duckdb dataset/shopping_analytics.duckdb < script/01_schema.sql
-   duckdb dataset/shopping_analytics.duckdb < script/02_load_data.sql
-   duckdb dataset/shopping_analytics.duckdb < script/03_data_quality.sql
-   duckdb dataset/shopping_analytics.duckdb < script/04_cleaning_transformation.sql
-   duckdb dataset/shopping_analytics.duckdb < script/07_views.sql
+   duckdb dataset/shopping_analytics.duckdb < scripts/01_schema.sql
+   duckdb dataset/shopping_analytics.duckdb < scripts/02_load_data.sql
+   duckdb dataset/shopping_analytics.duckdb < scripts/03_data_quality.sql
+   duckdb dataset/shopping_analytics.duckdb < scripts/04_cleaning_transformation.sql
+   duckdb dataset/shopping_analytics.duckdb < scripts/07_views.sql
    ```
 2. Run the exploratory and deep analytical SQL queries against the rebuilt database:
    ```bash
-   duckdb dataset/shopping_analytics.duckdb < script/05_eda.sql
-   duckdb dataset/shopping_analytics.duckdb < script/06_analysis.sql
+   duckdb dataset/shopping_analytics.duckdb < scripts/05_eda.sql
+   duckdb dataset/shopping_analytics.duckdb < scripts/06_analysis.sql
    ```
 3. Install dashboard dependencies and start the interactive analytics dashboard:
    ```bash
